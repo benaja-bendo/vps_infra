@@ -320,7 +320,7 @@ Comme PostgreSQL, MinIO n'expose pas ses ports publiquement. Les ports 9000 (API
 > ports étaient bien liés à `127.0.0.1`, mais Traefik routait par ailleurs
 > `minio.<domain>` et `s3.<domain>` **sans authentification**, en joignant le
 > conteneur par le réseau Docker. Ces routeurs ont été retirés (voir
-> `docs/decisions.md` et l'audit `docs/_archive/2026-08-13-audit-vps-infrastructure.md`).
+> la décision INFRA-001 de `docs/decisions.md` et l'audit `docs/_archive/2026-08-13-audit-vps-infrastructure.md` du dépôt `mibeko-docs`).
 > Ne pas les rétablir : le bucket porte l'intégralité du corpus.
 
 ### Procédure
