@@ -35,3 +35,12 @@ Identifiants `INFRA-NNN`, jamais réutilisés ; une nouvelle décision s'ajoute 
 **Contexte** : depuis le CDN, une vague de sondes XSS (22 et 23/09) était impossible à attribuer.
 **Écarté** : `forwardedHeaders.trustedIPs` (change ce que reçoivent les backends, et donc les quotas) ; une rétention plus longue sur un disque qui a déjà saturé.
 **Conséquences** : l'IP et le User-Agent sont des données personnelles, gardées une dizaine de jours pour la sécurité. Allonger cette durée exige une nouvelle décision.
+
+### INFRA-005 · 2026-10-22 · Les données de La Grenaille sont sauvegardées chaque nuit, chiffrées, chez Swiss Backup
+**Statut** : proposée (rôle écrit et testé en local, pas encore appliqué à la production) · **Réf.** : rôle `backup`
+
+**Décision** : un timer systemd lance chaque nuit un `pg_dump` de chaque base du conteneur `postgres` et une copie du dossier de données du conteneur `minio`, qu'`restic` chiffre puis envoie à Swiss Backup (Infomaniak, Suisse, 200 Go inclus avec le VPS Lite). Rotation 14 jours / 8 semaines / 12 mois. Le rôle est inerte sauf `backup_enabled: true`. Le script ne fait que lire la production.
+**Contexte** : le VPS Lite n'a pas de snapshots (« Snapshots : non » sur la page produit Infomaniak) et rien d'autre ne sauvegardait la base ni les fichiers des clients : Swiss Backup était à 0 Go utilisé.
+**Écarté** : VPS Cloud pour obtenir un snapshot (environ 38 CHF/mois contre 2,70 CHF) ; un snapshot de disque seul, incohérent pour une base en marche et sans test de restauration ; `mc mirror` pour les fichiers (perd les métadonnées d'objet et sert un seul usage).
+**Conséquences** : la clé `backup_restic_password` doit être conservée hors du serveur et de la machine Ansible. Un test de restauration (`lagrenaille-restore-test`) est livré avec le rôle et doit être rejoué de temps en temps. Rien ne prévient si le timer ne tourne plus : la surveillance est dans le dépôt back (`backup-watchdog`).
+

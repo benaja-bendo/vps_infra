@@ -83,3 +83,17 @@ umami_app_secret: "changeme"
 # mineru_port: 8004               # bind 127.0.0.1 uniquement (debug / tunnel SSH)
 # mineru_model_source: "huggingface"  # ou "modelscope" si HF lent/bloqué
 # mineru_mem_limit: ""            # ex: "8g" ; vide = pas de limite
+
+# ─── Sauvegarde La Grenaille (rôle `backup`, inerte si false) ────────────────
+# Voir roles/backup/README.md. Ne jamais mettre les vraies valeurs ici :
+# elles vont dans group_vars/vps.yml (gitignoré).
+backup_enabled: false
+# Swiss Backup : page de l'appareil, « Informations de connexion ».
+backup_os_auth_url: "https://swiss-backupNN.infomaniak.com/identity/v3"
+backup_os_username: "SBI-XXXXXXXX"
+backup_os_password: "changeme"
+backup_os_project_name: "sb_project_SBI-XXXXXXXX"
+# Clé de chiffrement restic (≥ 24 caractères). À conserver HORS du serveur et
+# de la machine qui lance Ansible : sans elle, les sauvegardes sont illisibles.
+backup_restic_password: "changeme-generer-une-longue-cle-aleatoire"
+

@@ -58,3 +58,9 @@
 
     - role: umami
       tags: [umami]
+
+    # Sauvegarde chiffrée de La Grenaille vers Swiss Backup. Inerte tant que
+    # `backup_enabled` n'est pas vrai dans group_vars/vps.yml : ne concerne pas
+    # les autres serveurs. Toujours jouer avec `--tags backup`.
+    - role: backup
+      tags: [backup]

@@ -1,0 +1,115 @@
+---
+# Sauvegarde quotidienne de La Grenaille vers Swiss Backup. Voir README.md.
+- name: Sauvegarde La Grenaille
+  when: backup_enabled | bool
+  block:
+    - name: Vérifier que les variables obligatoires sont définies
+      ansible.builtin.assert:
+        that:
+          - backup_os_auth_url is defined
+          - backup_os_username is defined
+          - backup_os_password is defined
+          - backup_os_project_name is defined
+          - backup_restic_password is defined
+          - backup_restic_password | length >= 24
+        fail_msg: >-
+          Variables de sauvegarde manquantes dans group_vars/vps.yml
+          (modèle : vps.example.yml). Rien n'a été modifié.
+
+    - name: Installer restic
+      ansible.builtin.apt:
+        name: restic
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Créer le dossier d'état
+      ansible.builtin.file:
+        path: "{{ backup_state_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Déposer la configuration de la sauvegarde (secrets, lisible par root seul)
+      ansible.builtin.template:
+        src: lagrenaille-backup.env.j2
+        dest: /etc/lagrenaille-backup.env
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+
+    - name: Déposer le script de sauvegarde
+      ansible.builtin.copy:
+        src: lagrenaille-backup.sh
+        dest: /usr/local/sbin/lagrenaille-backup
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Déposer le script de test de restauration
+      ansible.builtin.copy:
+        src: lagrenaille-restore-test.sh
+        dest: /usr/local/sbin/lagrenaille-restore-test
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Déposer le service systemd
+      ansible.builtin.template:
+        src: lagrenaille-backup.service.j2
+        dest: /etc/systemd/system/lagrenaille-backup.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Recharger systemd (backup)
+
+    - name: Déposer le timer systemd
+      ansible.builtin.template:
+        src: lagrenaille-backup.timer.j2
+        dest: /etc/systemd/system/lagrenaille-backup.timer
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Recharger systemd (backup)
+
+    - name: Appliquer les unités systemd maintenant
+      ansible.builtin.meta: flush_handlers
+
+    - name: Activer et démarrer le timer
+      ansible.builtin.systemd:
+        name: lagrenaille-backup.timer
+        enabled: true
+        state: started
+      # En --check, les fichiers de l'unité ne sont pas écrits : systemd ne la
+      # trouve donc pas. Ce n'est une erreur que lors d'une vraie exécution.
+      ignore_errors: "{{ ansible_check_mode }}"
+
+    # Les fichiers des clients doivent être dans MinIO. Si l'API écrivait sur le
+    # disque de son propre conteneur, ils seraient perdus à chaque déploiement
+    # ET absents de cette sauvegarde.
+    - name: Lire le pilote de stockage de l'API
+      ansible.builtin.command: "docker exec {{ backup_api_container }} printenv STORAGE_DRIVER"
+      register: backup_storage_driver
+      changed_when: false
+      check_mode: false   # lecture seule : utile aussi en --check
+      failed_when: false
+
+    - name: Signaler un pilote de stockage inattendu
+      ansible.builtin.debug:
+        msg: >-
+          ATTENTION : STORAGE_DRIVER vaut « {{ backup_storage_driver.stdout | default('?') }} »
+          (code {{ backup_storage_driver.rc }}). La sauvegarde ne couvre que MinIO : si
+          les fichiers des clients ne sont pas dans MinIO, ils ne sont pas sauvegardés.
+      when: backup_storage_driver.rc != 0 or (backup_storage_driver.stdout | trim) != 'minio'
+
+    - name: Lancer une première sauvegarde (explicite)
+      ansible.builtin.command: /usr/local/sbin/lagrenaille-backup
+      when: backup_run_now | bool
+      changed_when: true
+
+    - name: Lancer le test de restauration (explicite)
+      ansible.builtin.command: /usr/local/sbin/lagrenaille-restore-test
+      when: backup_run_now | bool
+      changed_when: false

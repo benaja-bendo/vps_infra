@@ -1,0 +1,39 @@
+---
+# Rôle INERTE par défaut : il ne fait rien tant que `backup_enabled` n'est pas
+# vrai dans group_vars/vps.yml. Ce dépôt sert aussi à d'autres serveurs, qui
+# n'ont ni Swiss Backup ni ces conteneurs.
+backup_enabled: false
+
+# Où le serveur garde ses fichiers de travail (copie locale des dumps, marqueur
+# de dernière réussite lu par la surveillance).
+backup_state_dir: /var/lib/lagrenaille-backup
+
+# Conteneurs lus par la sauvegarde.
+backup_pg_container: postgres
+backup_minio_container: minio
+backup_minio_data_path: /data
+
+# Conteneur de l'API, interrogé une fois à l'installation pour vérifier que les
+# fichiers des clients sont bien dans MinIO et pas dans le conteneur.
+backup_api_container: lecreuset-back
+
+# Rotation du dépôt chiffré hors serveur.
+backup_keep_daily: 14
+backup_keep_weekly: 8
+backup_keep_monthly: 12
+# Copie locale des dumps, pour restaurer vite sans passer par le réseau.
+backup_keep_local_dumps: 3
+
+# systemd OnCalendar (heure du serveur) + délai aléatoire en secondes.
+backup_schedule: "*-*-* 03:30:00"
+backup_random_delay_sec: 600
+
+# Swiss Backup (OpenStack Swift, Keystone v3). Les valeurs viennent de
+# group_vars/vps.yml (gitignoré) : voir vps.example.yml.
+backup_os_region: RegionOne
+backup_os_domain_name: default
+backup_swift_container: lagrenaille-backups
+
+# Lance une première sauvegarde puis le test de restauration à la fin du rôle.
+# À activer explicitement : `-e backup_run_now=true`.
+backup_run_now: false

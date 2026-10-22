@@ -1,0 +1,11 @@
+[Unit]
+Description=Sauvegarde quotidienne de La Grenaille
+
+[Timer]
+OnCalendar={{ backup_schedule }}
+RandomizedDelaySec={{ backup_random_delay_sec }}
+# Rattrape une exécution manquée (serveur éteint à l'heure prévue).
+Persistent=true
+
+[Install]
+WantedBy=timers.target
