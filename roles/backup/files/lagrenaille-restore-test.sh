@@ -17,7 +17,7 @@ STATE_DIR="${BACKUP_STATE_DIR:-/var/lib/lagrenaille-backup}"
 PG_CONTAINER="${PG_CONTAINER:-postgres}"
 MINIO_CONTAINER="${MINIO_CONTAINER:-minio}"
 MINIO_DATA_PATH="${MINIO_DATA_PATH:-/data}"
-TEST_PG="lagrenaille-restore-test-pg"
+TEST_PG="lagrenaille-restore-test-pg-$$"
 RESTIC_HOST="lagrenaille"
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
@@ -26,7 +26,7 @@ case "$STATE_DIR" in ""|"/") log "STATE_DIR invalide"; exit 2 ;; esac
 mkdir -p "$STATE_DIR"
 WORK="$(mktemp -d "$STATE_DIR/restore-test.XXXXXX")"
 cleanup() {
-  docker rm -f "$TEST_PG" > /dev/null 2>&1 || true
+  docker rm -fv "$TEST_PG" > /dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -38,13 +38,13 @@ dumps_dir="$(find "$WORK/restored" -type d -path '*/staging/postgres' | head -1)
 [ -n "$dumps_dir" ] || { log "ÉCHEC : aucun dump PostgreSQL dans la sauvegarde"; exit 1; }
 
 image="$(docker inspect "$PG_CONTAINER" --format '{{.Config.Image}}')"
-docker rm -f "$TEST_PG" > /dev/null 2>&1 || true
-docker run -d --name "$TEST_PG" -e POSTGRES_USER=restoretest -e POSTGRES_PASSWORD=restoretest "$image" > /dev/null
+docker run -d --network none --memory 384m --cpus 0.5 --name "$TEST_PG" -e POSTGRES_USER=restoretest -e POSTGRES_PASSWORD=restoretest "$image" > /dev/null
+# Le serveur temporaire d’initialisation écoute uniquement sur le socket Unix.
 for _ in $(seq 1 60); do
-  docker exec "$TEST_PG" pg_isready -U restoretest > /dev/null 2>&1 && break
+  docker exec "$TEST_PG" pg_isready -h 127.0.0.1 -U restoretest > /dev/null 2>&1 && break
   sleep 1
 done
-docker exec "$TEST_PG" pg_isready -U restoretest > /dev/null 2>&1 || { log "ÉCHEC : la base de test ne démarre pas"; exit 1; }
+docker exec "$TEST_PG" pg_isready -h 127.0.0.1 -U restoretest > /dev/null 2>&1 || { log "ÉCHEC : la base de test ne démarre pas"; exit 1; }
 
 problems=0
 shopt -s nullglob
@@ -52,7 +52,7 @@ for dump in "$dumps_dir"/*.dump; do
   db="$(basename "$dump" .dump)"
   log "Base « $db » : restauration dans la base jetable"
   docker exec "$TEST_PG" createdb -U restoretest "$db"
-  docker exec -i "$TEST_PG" pg_restore -U restoretest --no-owner --no-privileges -d "$db" < "$dump"
+  docker exec -i "$TEST_PG" pg_restore --exit-on-error -U restoretest --no-owner --no-privileges -d "$db" < "$dump"
 
   tables="$(docker exec "$PG_CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$1" -At -c "SELECT tablename FROM pg_tables WHERE schemaname = '"'"'public'"'"' ORDER BY 1"' _ "$db")"
   printf '  %-34s %12s %12s\n' "table" "sauvegarde" "production"
