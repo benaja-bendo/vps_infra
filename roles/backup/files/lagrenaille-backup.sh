@@ -68,7 +68,27 @@ done <<< "$databases"
 
 docker exec "$PG_CONTAINER" sh -c 'exec pg_dumpall -U "$POSTGRES_USER" --globals-only' > "$STAGING/postgres/globals.sql"
 
-# --- 2. MinIO : copie des fichiers téléversés par les clients ---------------
+# --- 2. Copie locale des dumps (restauration rapide) ------------------------
+today="$(date +%F)"
+mkdir -p "$STATE_DIR/dumps/$today"
+cp "$STAGING"/postgres/* "$STATE_DIR/dumps/$today/"
+find "$STATE_DIR/dumps" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_LOCAL_DUMPS" -exec rm -rf {} +
+
+# Vérifier le dépôt avant la copie volumineuse. Seul le code 10 de restic
+# signale un dépôt absent. Une erreur Swift doit interrompre la sauvegarde.
+if restic cat config > /dev/null; then
+  log "Dépôt restic accessible"
+else
+  status=$?
+  if [ "$status" -ne 10 ]; then
+    log "Accès au dépôt impossible (code $status), initialisation annulée"
+    exit "$status"
+  fi
+  log "Dépôt restic absent : initialisation"
+  restic init
+fi
+
+# --- 3. MinIO : copie des fichiers téléversés par les clients ---------------
 if [ "${SKIP_MINIO:-0}" != "1" ]; then
   log "MinIO : copie de $MINIO_DATA_PATH depuis le conteneur $MINIO_CONTAINER"
   docker inspect "$MINIO_CONTAINER" > /dev/null
@@ -77,18 +97,7 @@ if [ "${SKIP_MINIO:-0}" != "1" ]; then
   log "MinIO : $(find "$STAGING/minio" -type f | wc -l | tr -d ' ') fichiers copiés"
 fi
 
-# --- 3. Copie locale des dumps (restauration rapide) ------------------------
-today="$(date +%F)"
-mkdir -p "$STATE_DIR/dumps/$today"
-cp "$STAGING"/postgres/* "$STATE_DIR/dumps/$today/"
-find "$STATE_DIR/dumps" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_LOCAL_DUMPS" -exec rm -rf {} +
-
 # --- 4. Envoi chiffré hors du serveur ---------------------------------------
-if ! restic cat config > /dev/null 2>&1; then
-  log "Dépôt restic absent : initialisation"
-  restic init
-fi
-
 log "restic : envoi de la sauvegarde"
 restic backup "$STAGING" --host "$RESTIC_HOST" --tag daily --ignore-inode --exclude-caches
 
