@@ -20,7 +20,7 @@ Le script ne **lit** que la production : il n'écrit ni dans la base ni dans Min
 - Un timer systemd (`lagrenaille-backup.timer`) lance chaque nuit à 03:30 (heure du serveur) le service `lagrenaille-backup.service`, qui exécute `/usr/local/sbin/lagrenaille-backup`.
 - [restic](https://restic.net) chiffre côté serveur (la clé reste chez nous), déduplique, et envoie vers un conteneur Swift de Swiss Backup (`swift:lagrenaille-backups:/`).
 - Rotation : 14 jours, 8 semaines, 12 mois. Le dimanche : `restic check`.
-- Copie locale des dumps sur 3 jours dans `/var/lib/lagrenaille-backup/dumps/` (restauration rapide, sans réseau).
+- Par défaut, les dumps restent trois jours sur le serveur. Sur La Grenaille, `backup_keep_local_dumps: 0` limite les copies locales à la durée du traitement. La restauration dépend de Swiss Backup.
 - En cas de réussite, `/var/lib/lagrenaille-backup/last-success` reçoit l'horodatage : c'est ce que lit la surveillance.
 
 ## Variables

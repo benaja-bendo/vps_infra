@@ -54,6 +54,7 @@
     #   tags: [mineru]
 
     - role: dozzle
+      when: dozzle_enabled | default(true) | bool
       tags: [dozzle]
 
     - role: umami

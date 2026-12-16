@@ -68,11 +68,13 @@ done <<< "$databases"
 
 docker exec "$PG_CONTAINER" sh -c 'exec pg_dumpall -U "$POSTGRES_USER" --globals-only' > "$STAGING/postgres/globals.sql"
 
-# --- 2. Copie locale des dumps (restauration rapide) ------------------------
-today="$(date +%F)"
-mkdir -p "$STATE_DIR/dumps/$today"
-cp "$STAGING"/postgres/* "$STATE_DIR/dumps/$today/"
-find "$STATE_DIR/dumps" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_LOCAL_DUMPS" -exec rm -rf {} +
+# La valeur zéro conserve uniquement les fichiers temporaires du traitement.
+if [ "$KEEP_LOCAL_DUMPS" -gt 0 ]; then
+  today="$(date +%F)"
+  mkdir -p "$STATE_DIR/dumps/$today"
+  cp "$STAGING"/postgres/* "$STATE_DIR/dumps/$today/"
+  find "$STATE_DIR/dumps" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_LOCAL_DUMPS" -exec rm -rf {} +
+fi
 
 # Vérifier le dépôt avant la copie volumineuse. Seul le code 10 de restic
 # signale un dépôt absent. Une erreur Swift doit interrompre la sauvegarde.
